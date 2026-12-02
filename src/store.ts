@@ -19,6 +19,7 @@ export interface Entry {
     group?: string;
     hash?: string;
     prof?: string;
+    groups?: string[];
 }
 
 export interface Subject {
@@ -57,8 +58,16 @@ export interface SemesterData {
     subjects: SubjectMap;
 }
 
+export type Kind = 'group' | 'teacher';
+
 export interface State {
+    kind: Kind;
     group: string;
+    teacher: string;
+    teacherData: {
+        [id: string]: SemesterData | null;
+    };
+    teacherLoading: boolean;
     date: Date;
     data: {
         [id: string]: SemesterData;
@@ -105,7 +114,7 @@ const DATA_PATH = '/data';
 const SEMESTERS_URL = `${DATA_PATH}/semesters.json`;
 const DATA_CACHE = 'watplan-data-v1';
 const LEGACY_CACHE = 'data';
-const MAX_CACHED_FILES = 8;
+const MAX_CACHED_FILES = 12;
 const MAX_LOADED_SEMESTERS = 3;
 const REVALIDATE_TTL = 5 * 60 * 1000;
 
@@ -122,6 +131,33 @@ function entriesUrl(id: string) {
 
 function subjectsUrl(id: string) {
     return `${DATA_PATH}/subjects-${id}.json`;
+}
+
+function teachersUrl(id: string) {
+    return `${DATA_PATH}/teachers-${id}.json`;
+}
+
+function mergeMaps<T>(maps: { [key: string]: T[] }[], key: (x: T) => string): { [key: string]: T[] } {
+    if (maps.length === 1)
+        return maps[0];
+    var res: { [key: string]: T[] } = {};
+    for (const map of maps) {
+        for (const k in map) {
+            if (res[k] === undefined) res[k] = [];
+            res[k].push(...map[k]);
+        }
+    }
+    for (const k in res)
+        res[k] = uniqBy(res[k], key);
+    return res;
+}
+
+function subjectKey(x: Subject) {
+    return x.title! + x.short! + x.color! + x.type! + x.prof! + x.numH!;
+}
+
+function surnameKey(name: string) {
+    return name.split(' ').filter((w) => /^\p{Lu}/u.test(w)).join(' ');
 }
 
 async function openDataCache() {
@@ -158,7 +194,7 @@ async function trimCache(cache: Cache) {
     }
 }
 
-async function loadJSON(url: string) {
+async function loadJSON(url: string, allowMissing = false) {
     const cache = await openDataCache();
     const cached = await cache?.match(url);
     if (cached !== undefined) {
@@ -166,6 +202,8 @@ async function loadJSON(url: string) {
         return cached.json();
     }
     const res = await fetch(url, { cache: 'no-store' });
+    if (allowMissing && res.status === 404)
+        return null;
     if (!res.ok)
         throw new Error(`${url}: ${res.status}`);
     lastCheck.set(url, Date.now());
@@ -210,6 +248,13 @@ async function loadSemester(id: string): Promise<SemesterData> {
     return { entries: entries ?? {}, subjects: subjects ?? {} };
 }
 
+async function loadTeachers(id: string): Promise<SemesterData | null> {
+    const data = await loadJSON(teachersUrl(id), true);
+    if (data === null)
+        return null;
+    return { entries: data.entries ?? {}, subjects: data.subjects ?? {} };
+}
+
 async function loadSemesters(): Promise<Semester[]> {
     const cache = await openDataCache();
     try {
@@ -229,7 +274,11 @@ async function loadSemesters(): Promise<Semester[]> {
 
 export default defineStore('store', {
     state: (): State => ({
+        kind: 'group',
         group: 'WCY22IY1S1',
+        teacher: '',
+        teacherData: {},
+        teacherLoading: false,
         date: new Date(),
         data: {},
         readyIds: [],
@@ -289,36 +338,42 @@ export default defineStore('store', {
                 .filter((s) => s !== undefined) as Semester[];
         },
         entries(): EntryMap {
-            if (this.readyIds.length === 1)
-                return this.data[this.readyIds[0]]?.entries ?? {};
-            var res: EntryMap = {};
-            for (const id of this.readyIds) {
-                const sem = this.data[id];
-                if (sem === undefined) continue;
-                for (const group in sem.entries) {
-                    if (res[group] === undefined) res[group] = [];
-                    res[group].push(...sem.entries[group]);
-                }
-            }
-            for (const group in res)
-                res[group] = uniqBy(res[group], x => x.hash!);
-            return res;
+            const maps = this.readyIds.map((id) => this.data[id]?.entries).filter((m) => m !== undefined) as EntryMap[];
+            return maps.length === 0 ? {} : mergeMaps(maps, (x) => x.hash!);
         },
         subjects(): SubjectMap {
-            if (this.readyIds.length === 1)
-                return this.data[this.readyIds[0]]?.subjects ?? {};
-            var res: SubjectMap = {};
-            for (const id of this.readyIds) {
-                const sem = this.data[id];
-                if (sem === undefined) continue;
-                for (const group in sem.subjects) {
-                    if (res[group] === undefined) res[group] = [];
-                    res[group].push(...sem.subjects[group]);
-                }
-            }
-            for (const group in res)
-                res[group] = uniqBy(res[group], x => (x.title! + x.short! + x.color! + x.type! + x.prof! + x.numH!));
-            return res;
+            const maps = this.readyIds.map((id) => this.data[id]?.subjects).filter((m) => m !== undefined) as SubjectMap[];
+            return maps.length === 0 ? {} : mergeMaps(maps, subjectKey);
+        },
+        teacherSemesters(): SemesterData[] {
+            return this.semesterIds.map((id) => this.teacherData[id]).filter((d) => d !== undefined && d !== null) as SemesterData[];
+        },
+        teacherEntries(): EntryMap {
+            const maps = this.teacherSemesters.map((d) => d.entries);
+            return maps.length === 0 ? {} : mergeMaps(maps, (x) => x.hash!);
+        },
+        teacherSubjects(): SubjectMap {
+            const maps = this.teacherSemesters.map((d) => d.subjects);
+            return maps.length === 0 ? {} : mergeMaps(maps, subjectKey);
+        },
+        teachers(): string[] {
+            return Object.keys(this.teacherEntries).sort((a, b) => surnameKey(a).localeCompare(surnameKey(b), 'pl') || a.localeCompare(b, 'pl'));
+        },
+        teacherMissing(): boolean {
+            return this.semesterIds.length > 0 && this.semesterIds.every((id) => this.teacherData[id] === null);
+        },
+        target(): string {
+            return this.kind === 'teacher' ? this.teacher : this.group;
+        },
+        viewEntries(): Entry[] {
+            if (this.kind === 'teacher')
+                return this.teacherEntries[this.teacher] ?? [];
+            return this.gEntries;
+        },
+        viewSubjects(): Subject[] {
+            if (this.kind === 'teacher')
+                return this.teacherSubjects[this.teacher] ?? [];
+            return this.gSubjects;
         },
         year(): string {
             const ids = this.readyIds.length > 0 ? this.readyIds : this.semesterIds;
@@ -360,7 +415,7 @@ export default defineStore('store', {
             return state.mode === ViewMode.Month;
         },
         transferredEntries(): Entry[] {
-            if (this.group !== this.settings.group) return [];
+            if (this.kind !== 'group' || this.group !== this.settings.group) return [];
             return (this.transferred?.map((t) => {
                 let ent = this.entries[t.group]?.find((e) => e.hash === t.hash);
                 if (ent !== undefined) ent.group = t.group;
@@ -386,6 +441,8 @@ export default defineStore('store', {
             if (localStorage.getItem('settings') === null)
                 return;
             this.group = localStorage.getItem('group') ?? 'WCY22IY1S1';
+            this.kind = localStorage.getItem('kind') === 'teacher' ? 'teacher' : 'group';
+            this.teacher = localStorage.getItem('teacher') ?? '';
             this.settings = merge(this.settings, JSON.parse(localStorage.getItem('settings') ?? '{}'));
             this.notes = JSON.parse(localStorage.getItem('notes') ?? '[]');
             this.transferred = JSON.parse(localStorage.getItem('transferred') ?? '[]');
@@ -393,6 +450,8 @@ export default defineStore('store', {
         },
         saveState(local = false) {
             localStorage.setItem('group', this.group);
+            localStorage.setItem('kind', this.kind);
+            localStorage.setItem('teacher', this.teacher);
             localStorage.setItem('settings', JSON.stringify(this.settings ?? {}));
             localStorage.setItem('notes', JSON.stringify(this.notes ?? []));
             localStorage.setItem('transferred', JSON.stringify(this.transferred ?? []));
@@ -447,6 +506,7 @@ export default defineStore('store', {
             await this.ensureData();
         },
         ensureData(force = false) {
+            this.ensureTeachers();
             const ids = this.semesterIds;
             const key = ids.join(',');
             if (!force && pending !== null && pending.key === key)
@@ -485,11 +545,44 @@ export default defineStore('store', {
             this.prune();
             this.checkUpdates(ready);
         },
+        async ensureTeachers(force = false) {
+            if (this.kind !== 'teacher')
+                return;
+            const missing = this.semesterIds.filter((id) => force || this.teacherData[id] === undefined);
+            if (missing.length === 0)
+                return;
+            this.teacherLoading = true;
+            this.loadingBar?.start();
+            try {
+                const loaded = await Promise.all(missing.map(async (id) => [id, await loadTeachers(id)] as const));
+                loaded.forEach(([id, data]) => { this.teacherData[id] = data; });
+                this.loadingBar?.finish();
+            } catch (err) {
+                console.error(err);
+                this.loadingBar?.error();
+                this.msg?.error('Nie udało się pobrać planu. Sprawdź połączenie.');
+            } finally {
+                this.teacherLoading = false;
+            }
+        },
+        selectTarget(kind: Kind, value: string) {
+            this.kind = kind;
+            if (kind === 'teacher')
+                this.teacher = value;
+            else
+                this.group = value;
+            this.saveState();
+            this.ensureTeachers();
+        },
         prune() {
             const keep = this.recent.slice(0, MAX_LOADED_SEMESTERS);
             for (const id in this.data) {
                 if (!keep.includes(id))
                     delete this.data[id];
+            }
+            for (const id in this.teacherData) {
+                if (!keep.includes(id) && !this.semesterIds.includes(id))
+                    delete this.teacherData[id];
             }
             this.recent = keep;
         },
@@ -501,6 +594,13 @@ export default defineStore('store', {
                         revalidateJSON(entriesUrl(id), force),
                         revalidateJSON(subjectsUrl(id), force)
                     ]);
+                    if (this.teacherData[id]) {
+                        const teachers = await revalidateJSON(teachersUrl(id), force);
+                        if (teachers !== undefined) {
+                            this.teacherData[id] = { entries: teachers.entries ?? {}, subjects: teachers.subjects ?? {} };
+                            changed = true;
+                        }
+                    }
                     if (entries === undefined && subjects === undefined)
                         continue;
                     this.data[id] = {
