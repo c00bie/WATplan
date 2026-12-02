@@ -120,6 +120,7 @@ const REVALIDATE_TTL = 5 * 60 * 1000;
 
 const lastCheck = new Map<string, number>();
 var pending: { key: string, promise: Promise<void> } | null = null;
+const teacherPending = new Map<string, Promise<SemesterData | null>>();
 
 function parseDay(day: string, endOfDay = false) {
     return new Date(`${day}T${endOfDay ? '23:59:59' : '00:00:00'}`);
@@ -554,7 +555,11 @@ export default defineStore('store', {
             this.teacherLoading = true;
             this.loadingBar?.start();
             try {
-                const loaded = await Promise.all(missing.map(async (id) => [id, await loadTeachers(id)] as const));
+                const loaded = await Promise.all(missing.map(async (id) => {
+                    if (!teacherPending.has(id))
+                        teacherPending.set(id, loadTeachers(id).finally(() => teacherPending.delete(id)));
+                    return [id, await teacherPending.get(id)!] as const;
+                }));
                 loaded.forEach(([id, data]) => { this.teacherData[id] = data; });
                 this.loadingBar?.finish();
             } catch (err) {
@@ -562,8 +567,26 @@ export default defineStore('store', {
                 this.loadingBar?.error();
                 this.msg?.error('Nie udało się pobrać planu. Sprawdź połączenie.');
             } finally {
-                this.teacherLoading = false;
+                this.teacherLoading = teacherPending.size > 0;
             }
+            this.checkTeacherUpdates(missing);
+        },
+        async checkTeacherUpdates(ids: string[], force = false) {
+            var changed = false;
+            for (const id of ids) {
+                if (!this.teacherData[id])
+                    continue;
+                try {
+                    const teachers = await revalidateJSON(teachersUrl(id), force);
+                    if (teachers === undefined)
+                        continue;
+                    this.teacherData[id] = { entries: teachers.entries ?? {}, subjects: teachers.subjects ?? {} };
+                    changed = true;
+                } catch (err) {
+                    console.error(err);
+                }
+            }
+            return changed;
         },
         selectTarget(kind: Kind, value: string) {
             this.kind = kind;
@@ -594,13 +617,6 @@ export default defineStore('store', {
                         revalidateJSON(entriesUrl(id), force),
                         revalidateJSON(subjectsUrl(id), force)
                     ]);
-                    if (this.teacherData[id]) {
-                        const teachers = await revalidateJSON(teachersUrl(id), force);
-                        if (teachers !== undefined) {
-                            this.teacherData[id] = { entries: teachers.entries ?? {}, subjects: teachers.subjects ?? {} };
-                            changed = true;
-                        }
-                    }
                     if (entries === undefined && subjects === undefined)
                         continue;
                     this.data[id] = {
@@ -612,7 +628,7 @@ export default defineStore('store', {
                     console.error(err);
                 }
             }
-            return changed;
+            return (await this.checkTeacherUpdates(ids, force)) || changed;
         },
         async refresh() {
             this.loadingBar?.start();
