@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useOsTheme, darkTheme, plPL, datePlPL } from 'naive-ui'
 import { startOfMonth } from 'date-fns'
-import useStore, { ViewMode } from './store'
+import useStore, { Kind, ViewMode } from './store'
 import DateScroll from './components/DateScroll.vue';
 import DayView from './views/DayView.vue';
 import WeekView from './views/WeekView.vue';
@@ -51,18 +51,47 @@ watch(weekview, () => {
 })
 
 const groupFilter = ref('');
+const menuKind = ref<Kind>(store.kind);
 
-const groups = computed(() => store.groups.map(g => ({
-    label: g, 
+watch(menuKind, (kind) => {
+  groupFilter.value = '';
+  if (kind === 'teacher')
+    store.ensureTeachers(false, true);
+});
+
+const options = computed(() => {
+  const own = menuKind.value === 'group' ? store.settings.group : '';
+  const list = menuKind.value === 'teacher' ? store.teachers : store.groups;
+  return list.map(g => ({
+    label: g,
     value: g,
-    style: store.settings.group === g || store.settings.pinned.includes(g) ? 'font-weight: bold' : ''
+    style: own === g || store.settings.pinned.includes(g) ? 'font-weight: bold' : ''
   })).sort((a, b) => {
-    if (a.value === store.settings.group) return -1;
-    if (b.value === store.settings.group) return 1;
+    if (a.value === own) return -1;
+    if (b.value === own) return 1;
     if (store.settings.pinned.includes(a.value) && !store.settings.pinned.includes(b.value)) return -1;
     if (store.settings.pinned.includes(b.value) && !store.settings.pinned.includes(a.value)) return 1;
     return 0;
-  }).filter(g => g.label.toLowerCase().includes(groupFilter.value.toLowerCase())));
+  }).filter(g => g.label.toLowerCase().includes(groupFilter.value.toLowerCase()));
+});
+
+const emptyText = computed(() => {
+  if (menuKind.value === 'teacher' && store.teacherLoading) return 'Ładowanie…';
+  if (menuKind.value === 'teacher' && store.teacherMissing) return 'Brak danych dla tego semestru';
+  return 'Brak wyników';
+});
+
+const targetLabel = computed(() => {
+  if (store.kind === 'teacher')
+    return `Nauczyciel: ${store.teacher || 'wybierz'}`;
+  return `Grupa: ${store.group}`;
+});
+
+function onMenuShow(show: boolean) {
+  groupFilter.value = '';
+  if (show)
+    menuKind.value = store.kind;
+}
 watch(() => store.semesterIds.join(','), () => store.ensureData());
 store.init().then(() => {
   if (localStorage.getItem('migrated') !== '2') {
@@ -82,9 +111,8 @@ store.init().then(() => {
   store.saveState();
 });
 
-function saveGroup(val: string) {
-  store.group = val
-  store.saveState();
+function saveTarget(val: string) {
+  store.selectTarget(menuKind.value, val);
 }
 
 function clickOutside(e: MouseEvent) {
@@ -95,13 +123,15 @@ function clickOutside(e: MouseEvent) {
 }
 
 function pinGroup() {
+  if (store.target === '') return;
+  const what = store.kind === 'teacher' ? 'nauczyciela' : 'grupę';
   if (store.msg) {
-    if (store.settings.pinned.includes(store.group))
-      store.msg.success('Odpięto grupę')
+    if (store.settings.pinned.includes(store.target))
+      store.msg.success(`Odpięto ${what}`)
     else
-      store.msg.success('Przypięto grupę')
+      store.msg.success(`Przypięto ${what}`)
   }
-  store.togglePinned(store.group)
+  store.togglePinned(store.target)
   store.saveState();
 }
 
@@ -118,15 +148,22 @@ setInterval(() => {
       <n-layout class="h-screen max-h-screen min-h-screen">
         <n-layout-header class="sticky top-0 left-0 z-50">
           <n-space class="p-3" justify="space-between" align="center">
-            <n-popselect v-model:value="store.group" :options="groups" :on-update:value="saveGroup" scrollable :on-update:show="() => groupFilter = ''">
+            <n-popselect :value="menuKind === store.kind ? store.target : null" :options="options" :on-update:value="saveTarget" scrollable :on-update:show="onMenuShow">
               <template #action>
+                <n-radio-group v-model:value="menuKind" size="small" class="kind-switch mb-2">
+                  <n-radio-button value="group">Grupy</n-radio-button>
+                  <n-radio-button value="teacher">Nauczyciele</n-radio-button>
+                </n-radio-group>
                 <n-input v-model:value="groupFilter" placeholder="Szukaj" size="tiny"></n-input>
               </template>
-              <n-button @contextmenu.prevent="pinGroup" text>Grupa: {{ store.group }}</n-button>
+              <template #empty>
+                <n-text depth="3" class="text-xs">{{ emptyText }}</n-text>
+              </template>
+              <n-button @contextmenu.prevent="pinGroup" text class="target-btn">{{ targetLabel }}</n-button>
             </n-popselect>
             <n-space align="center">
-              <n-button v-if="store.mode === ViewMode.Month && store.gSubjects.length > 0" quaternary circle size="small"
-                @click="store.search = store.gSubjects[0].title!">
+              <n-button v-if="store.mode === ViewMode.Month && store.viewSubjects.length > 0" quaternary circle size="small"
+                @click="store.search = store.viewSubjects[0].title!">
                 <template #icon>
                   <n-icon>
                     <SearchRound />
@@ -186,6 +223,17 @@ setInterval(() => {
 </template>
 
 <style scoped lang="scss">
+.target-btn {
+  max-width: calc(100vw - 9rem);
+
+  :deep(.n-button__content) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    display: block;
+  }
+}
+
 .n-radio-group {
   width: 100%;
 

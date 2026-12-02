@@ -15,7 +15,7 @@ const emit = defineEmits<{
 
 const store = useStore()
 const sub = computed(() => {
-    var subs = (store.subjects[props.subject?.group ?? store.group] ?? []).filter(s => s.title === props.subject?.title && s.type === props.subject?.type);
+    var subs = (props.subject?.group !== undefined ? store.subjects[props.subject.group] ?? [] : store.viewSubjects).filter(s => s.title === props.subject?.title && s.type === props.subject?.type);
     var h = 0;
     var ret = 0;
     if (props.subject && props.subject.num) {
@@ -70,6 +70,7 @@ function getColor() {
             subject.room?.join(', ') || 'brak danych'
         }}</n-p>
         <n-p class="mt-0 mb-0" v-if="subject.group !== undefined" style="--n-text-color: black">Grupa: {{ subject.group }}</n-p>
+        <n-p class="mt-0 mb-0" v-if="subject.groups?.length" style="--n-text-color: black">Grupy: {{ subject.groups.join(', ') }}</n-p>
         <slot></slot>
         <n-progress v-if="inProgress" type="line" :percentage="(95 - time) * 100 / 95" color="rgb(16, 16, 20)"
             rail-color="rgba(36, 36, 39, 0.25)" indicator-text-color="black" processing :show-indicator="store.mode !== ViewMode.Week">{{ time }} min. do końca

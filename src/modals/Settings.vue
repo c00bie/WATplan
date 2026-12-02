@@ -73,9 +73,10 @@ function handleSync(key: string) {
 const prevGroup = store.settings.group
 const msg = useMessage();
 function saveclose() {
-  store.saveState();
   if (prevGroup !== store.settings.group)
-    store.group = store.settings.group;
+    store.selectTarget('group', store.settings.group);
+  else
+    store.saveState();
   msg.success('Zapisano ustawienia.');
   showSettings.value = false;
 }

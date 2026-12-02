@@ -65,10 +65,14 @@ function untransfer() {
     <n-p><b>Prowadzący:</b> {{ details.entry?.prof ?? details.subject?.prof ?? 'brak danych' }}</n-p>
     <n-p><b>Nr zajęć:</b> {{ details.entry?.num ?? 0 }}/{{ details?.subject?.numH ?? '??' }}</n-p>
     <n-p v-if="details.entry?.group !== undefined"><b>Grupa:</b> {{ details.entry?.group ?? 'brak danych' }}</n-p>
+    <n-p v-if="details.entry?.groups?.length"><b>Grupy:</b> {{ details.entry.groups.join(', ') }}</n-p>
     <n-button class="w-full" primary @click="search">Wyszukaj przedmiot</n-button>
+    <template v-if="store.kind === 'group'">
     <n-button class="w-full mt-3" primary @click="emit('close'); store.subSearch = details.entry">Znajdź w innych grupach</n-button>
     <n-button v-if="store.group !== store.settings.group" class="w-full mt-3" primary @click="transfer">Dodaj do swojego planu</n-button>
     <n-button v-if="details.entry?.group !== undefined" class="w-full mt-3" primary @click="untransfer">Usuń ze swojego planu</n-button>
+    </template>
+    <template v-if="store.kind === 'group'">
     <n-space class="mt-5" align="center" justify="space-between">
       <n-h4 class="my-0">Notatki</n-h4>
       <n-button @click="addNote" size="small" circle quaternary>
@@ -82,6 +86,7 @@ function untransfer() {
     <n-scrollbar class="max-h-80 mt-3">
       <Note class="note" v-for="n in store.getNotes(details.entry)" :note="n"></Note>
     </n-scrollbar>
+    </template>
   </n-card>
 </template>
 

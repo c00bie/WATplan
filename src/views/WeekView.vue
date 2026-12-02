@@ -20,7 +20,7 @@ const detailsModal = ref(false)
 
 function subs(date: Date) {
     return [
-      ...(store.entries[store.group]?.filter(e => e.date === format(date, 'yyyy-MM-dd')) ?? []), 
+      ...store.viewEntries.filter(e => e.date === format(date, 'yyyy-MM-dd')),
       ...store.transferredEntries.filter(e => e.date === format(date, 'yyyy-MM-dd'))
     ] ?? []
 }

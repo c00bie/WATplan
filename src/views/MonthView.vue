@@ -6,7 +6,7 @@ const store = useStore()
 const month = computed(() => eachDayOfInterval({ start: startOfWeek(store.month), end: endOfWeek(endOfMonth(store.month)) }))
 const entries = computed(() => {
     const range = { start: month.value[0], end: month.value[month.value.length - 1] }
-    var ent = store.gEntries.filter(entry => isWithinInterval(new Date(entry.date + 'T00:00:00'), range)) ?? []
+    var ent = store.viewEntries.filter(entry => isWithinInterval(new Date(entry.date + 'T00:00:00'), range)) ?? []
     ent = [...ent, ...store.transferredEntries.filter(entry => isWithinInterval(new Date(entry.date + 'T00:00:00'), range))]
     ent.sort((a, b) => a.timeStart!.localeCompare(b.timeStart!))
     var res = {} as { [key: string]: Entry[] }
@@ -22,7 +22,7 @@ const entries = computed(() => {
 const expanded = ref<Date>(new Date());
 
 function getSubject(e: Entry) {
-    return store.gSubjects.find(s => s.title === e.title && s.type === e.type)
+    return store.viewSubjects.find(s => s.title === e.title && s.type === e.type)
 }
 
 function getColor(e: Entry) {

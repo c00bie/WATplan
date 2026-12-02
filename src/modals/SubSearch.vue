@@ -26,7 +26,7 @@ function showEntry(e: Entry) {
   store.subSearch = undefined;
   store.date = new Date(e.date ?? new Date());
   store.month = startOfMonth(store.date);
-  store.group = e.group ?? store.group;
+  store.selectTarget('group', e.group ?? store.group);
   if (store.mode === ViewMode.Month)
     store.mode = ViewMode.Day;
 }

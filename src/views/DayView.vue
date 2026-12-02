@@ -14,7 +14,7 @@ const props = defineProps<{
 
 const store = useStore()
 const today = computed(() => format(props.date ?? store.date, 'yyyy-MM-dd'))
-const subs = computed(() => [...(store.entries[store.group]?.filter(e => e.date === today.value) ?? []), ...store.transferredEntries.filter(e => e.date === today.value)])
+const subs = computed(() => [...store.viewEntries.filter(e => e.date === today.value), ...store.transferredEntries.filter(e => e.date === today.value)])
 const themeVars = useThemeVars()
 const details = reactive({
     entry: undefined as Entry | undefined,

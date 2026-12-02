@@ -11,14 +11,14 @@ const types = computed(() => {
             label: 'Dowolny',
             value: ''
         },
-        ...new Array(...new Set(store.gEntries.filter(e => e.title == store.search).map(e => e.type))).map(e => ({
+        ...new Array(...new Set(store.viewEntries.filter(e => e.title == store.search).map(e => e.type))).map(e => ({
             label: e as string,
             value: e as string
         }))
     ] as SelectMixedOption[]
 })
 const subjects = computed(() => {
-    return new Array(...new Set(store.gSubjects.map(e => e.title))).sort().map(e => ({
+    return new Array(...new Set(store.viewSubjects.map(e => e.title))).sort().map(e => ({
         label: e as string,
         value: e as string
     }))

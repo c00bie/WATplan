@@ -545,8 +545,8 @@ export default defineStore('store', {
             this.prune();
             this.checkUpdates(ready);
         },
-        async ensureTeachers(force = false) {
-            if (this.kind !== 'teacher')
+        async ensureTeachers(force = false, always = false) {
+            if (!always && this.kind !== 'teacher')
                 return;
             const missing = this.semesterIds.filter((id) => force || this.teacherData[id] === undefined);
             if (missing.length === 0)
