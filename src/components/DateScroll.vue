@@ -22,36 +22,36 @@ function touchEndHandler(e: TouchEvent) {
   handleGesture()
 }
 
+function step(dir: 1 | -1) {
+  if (store.monthMode)
+    store.date = dir > 0 ? addMonths(store.date, 1) : subMonths(store.date, 1)
+  else
+    store.date = dir > 0 ? addDays(store.date, 7) : subDays(store.date, 7)
+  store.month = startOfMonth(store.date)
+}
+
 function handleGesture() {
   var xDiff = touchStart.x - touchEnd.x
   var yDiff = touchStart.y - touchEnd.y
 
-  if (Math.abs(xDiff) > Math.abs(yDiff) && Math.abs(xDiff) > 100) {
-    if (xDiff > 0) {
-      store.date = store.monthMode ? addMonths(store.date, 1) : addDays(store.date, 7)
-    } else {
-      store.date = store.monthMode ? subMonths(store.date, 1) : subDays(store.date, 7)
-    }
-    store.month = startOfMonth(store.date)
-  }
+  if (Math.abs(xDiff) > Math.abs(yDiff) && Math.abs(xDiff) > 100)
+    step(xDiff > 0 ? 1 : -1)
 }
 </script>
 
 <template>
   <n-space id="datescroll" :justify="store.mode !== ViewMode.Day ? 'center' : 'space-between'" align="center" @touchstart="touchStartHandler" @touchend="touchEndHandler" class="select-none">
-    <n-p v-if="store.mode === ViewMode.Month" class="text-center text-lg" color="#63E2B7">
-      {{ format(store.month, 'LLLL yyyy') }}
-    </n-p>
-    <template v-else-if="store.mode === ViewMode.Week">
-      <n-button quaternary circle size="small" @click="store.date = store.monthMode ? subMonths(store.date, 1) : subDays(store.date, 7)">
+    <template v-if="store.mode !== ViewMode.Day">
+      <n-button quaternary circle size="small" @click="step(-1)">
         <template #icon>
           <n-icon>
             <ChevronLeftRound />
           </n-icon>
         </template>
       </n-button>
-      <n-p class="text-center text-lg" color="#63E2B7">{{ format(weekStart, 'dd.MM.yyyy') }} - {{ format(weekEnd, 'dd.MM.yyyy') }}</n-p>
-      <n-button quaternary circle size="small" @click="store.date = store.monthMode ? addMonths(store.date, 1) : addDays(store.date, 7)">
+      <n-p v-if="store.mode === ViewMode.Month" class="text-center text-lg" color="#63E2B7">{{ format(store.month, 'LLLL yyyy') }}</n-p>
+      <n-p v-else class="text-center text-lg" color="#63E2B7">{{ format(weekStart, 'dd.MM.yyyy') }} - {{ format(weekEnd, 'dd.MM.yyyy') }}</n-p>
+      <n-button quaternary circle size="small" @click="step(1)">
         <template #icon>
           <n-icon>
             <ChevronRightRound />

@@ -87,7 +87,10 @@ const targetLabel = computed(() => {
   return `Grupa: ${store.group}`;
 });
 
+const menuShow = ref(false);
+
 function onMenuShow(show: boolean) {
+  menuShow.value = show;
   groupFilter.value = '';
   if (show)
     menuKind.value = store.kind;
@@ -113,6 +116,7 @@ store.init().then(() => {
 
 function saveTarget(val: string) {
   store.selectTarget(menuKind.value, val);
+  menuShow.value = false;
 }
 
 function clickOutside(e: MouseEvent) {
@@ -148,7 +152,7 @@ setInterval(() => {
       <n-layout class="h-screen max-h-screen min-h-screen">
         <n-layout-header class="sticky top-0 left-0 z-50">
           <n-space class="p-3" justify="space-between" align="center">
-            <n-popselect :value="menuKind === store.kind ? store.target : null" :options="options" :on-update:value="saveTarget" scrollable :on-update:show="onMenuShow">
+            <n-popselect :value="menuKind === store.kind ? store.target : null" :options="options" :on-update:value="saveTarget" scrollable trigger="click" :show="menuShow" :on-update:show="onMenuShow">
               <template #action>
                 <n-radio-group v-model:value="menuKind" size="small" class="kind-switch mb-2">
                   <n-radio-button value="group">Grupy</n-radio-button>
@@ -224,7 +228,7 @@ setInterval(() => {
 
 <style scoped lang="scss">
 .target-btn {
-  max-width: calc(100vw - 9rem);
+  max-width: calc(100vw - 12rem);
 
   :deep(.n-button__content) {
     overflow: hidden;
