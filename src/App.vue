@@ -9,11 +9,13 @@ import MonthView from './views/MonthView.vue';
 import SubSearch from './modals/SubSearch.vue';
 import Settings from './modals/Settings.vue';
 import ChangeId from './modals/ChangeId.vue';
+import Announcements from './modals/Announcements.vue';
 import Hooks from './components/Hooks.vue';
-import { CalendarMonthFilled, SettingsRound, SearchRound } from '@vicons/material';
+import { CalendarMonthFilled, SettingsRound, SearchRound, CampaignRound } from '@vicons/material';
 
 const store = useStore()
 store.loadState();
+store.loadAnnouncements();
 if (!store.settings.id || !store.checkID(store.settings.id)) {
   store.generateID();
   store.saveState();
@@ -37,6 +39,7 @@ const date = computed({
 })
 const showCalendar = ref(false)
 const showSettings = ref(false)
+const showAnnouncements = ref(false)
 provide('showSettings', showSettings);
 const weekview = computed(() => store.settings.forceWeekView || window.innerWidth >= 1024)
 store.mode = store.settings.defaultView === ViewMode.Week && !weekview.value ? ViewMode.Day : store.settings.defaultView;
@@ -174,6 +177,15 @@ setInterval(() => {
                   </n-icon>
                 </template>
               </n-button>
+              <n-badge v-if="store.announcements.length > 0" dot :show="store.unreadAnnouncements > 0" :offset="[-4, 4]">
+                <n-button quaternary circle size="small" @click="showAnnouncements = true">
+                  <template #icon>
+                    <n-icon>
+                      <CampaignRound />
+                    </n-icon>
+                  </template>
+                </n-button>
+              </n-badge>
               <n-button quaternary circle size="small" @click="showSettings = true">
                 <template #icon>
                   <n-icon>
@@ -211,6 +223,9 @@ setInterval(() => {
           <DayView v-else></DayView>
           <n-modal transform-origin="center" v-model:show="showSettings" title="Ustawienia">
             <Settings></Settings>
+          </n-modal>
+          <n-modal transform-origin="center" v-model:show="showAnnouncements">
+            <Announcements></Announcements>
           </n-modal>
           <n-modal transform-origin="center" v-model:show="changeId" title="Zmień ID">
             <ChangeId></ChangeId>

@@ -50,6 +50,13 @@ export interface Note {
     updated: number;
 }
 
+export interface Announcement {
+    id: string;
+    date: string;
+    title: string;
+    content: string;
+}
+
 export type EntryMap = { [group: string]: Entry[] };
 export type SubjectMap = { [group: string]: Subject[] };
 
@@ -106,12 +113,16 @@ export interface State {
         group: string;
         hash: string;
     }[];
+    announcements: Announcement[];
+    readAnnouncements: string[];
     msg?: ReturnType<typeof useMessage>;
     loadingBar?: ReturnType<typeof useLoadingBar>;
 }
 
 const DATA_PATH = '/data';
 const SEMESTERS_URL = `${DATA_PATH}/semesters.json`;
+const ANNOUNCEMENTS_URL = `${DATA_PATH}/announcements.json`;
+const READ_KEY = 'readAnnouncements';
 const DATA_CACHE = 'watplan-data-v1';
 const LEGACY_CACHE = 'data';
 const MAX_CACHED_FILES = 12;
@@ -159,6 +170,23 @@ function subjectKey(x: Subject) {
 
 function surnameKey(name: string) {
     return name.split(' ').filter((w) => /^\p{Lu}/u.test(w)).join(' ');
+}
+
+function loadRead(): string[] {
+    try {
+        const read = JSON.parse(localStorage.getItem(READ_KEY) ?? '[]');
+        return Array.isArray(read) ? read.filter((id) => typeof id === 'string') : [];
+    } catch {
+        return [];
+    }
+}
+
+function saveRead(read: string[]) {
+    localStorage.setItem(READ_KEY, JSON.stringify(read));
+}
+
+function isAnnouncement(a: any): a is Announcement {
+    return a !== null && typeof a === 'object' && typeof a.id === 'string' && a.id !== '' && typeof a.title === 'string';
 }
 
 async function openDataCache() {
@@ -315,7 +343,9 @@ export default defineStore('store', {
         },
         notes: [],
         privEvents: [],
-        transferred: []
+        transferred: [],
+        announcements: [],
+        readAnnouncements: loadRead()
     }),
     getters: {
         semesterIds: (state): string[] => {
@@ -414,6 +444,12 @@ export default defineStore('store', {
         },
         monthMode: (state) => {
             return state.mode === ViewMode.Month;
+        },
+        sortedAnnouncements(): Announcement[] {
+            return [...this.announcements].sort((a, b) => b.date.localeCompare(a.date));
+        },
+        unreadAnnouncements(): number {
+            return this.announcements.filter((a) => !this.readAnnouncements.includes(a.id)).length;
         },
         transferredEntries(): Entry[] {
             if (this.kind !== 'group' || this.group !== this.settings.group) return [];
@@ -680,6 +716,37 @@ export default defineStore('store', {
                 sum += parseInt(id[i], 36)
             }
             return id[11] == (sum % 36).toString(36)
+        },
+        async loadAnnouncements() {
+            try {
+                const res = await fetch(ANNOUNCEMENTS_URL, { cache: 'no-cache' });
+                if (!res.ok)
+                    return;
+                const data = await res.json();
+                if (!Array.isArray(data))
+                    return;
+                this.announcements = data.filter(isAnnouncement).map((a) => ({
+                    id: a.id,
+                    title: a.title,
+                    date: typeof a.date === 'string' ? a.date : '',
+                    content: typeof a.content === 'string' ? a.content : ''
+                }));
+                const ids = this.announcements.map((a) => a.id);
+                this.readAnnouncements = this.readAnnouncements.filter((id) => ids.includes(id));
+                saveRead(this.readAnnouncements);
+            } catch (err) {
+                console.error(err);
+            }
+        },
+        markAnnouncementRead(id: string) {
+            if (this.readAnnouncements.includes(id))
+                return;
+            this.readAnnouncements.push(id);
+            saveRead(this.readAnnouncements);
+        },
+        markAllAnnouncementsRead() {
+            this.readAnnouncements = this.announcements.map((a) => a.id);
+            saveRead(this.readAnnouncements);
         },
         togglePinned(group: string) {
             if (this.settings.pinned.includes(group))
