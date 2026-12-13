@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { startOfWeek, endOfWeek, eachDayOfInterval, isSameDay, format, addDays, subDays, addMonths, subMonths, startOfMonth, isWithinInterval, subMinutes } from 'date-fns'
-import useStore, { Entry, Period, Subject as tSubject, ViewMode } from '../store'
+import { isWeekend, parseISO, startOfWeek, endOfWeek, eachDayOfInterval, isSameDay, format, addDays, subDays, addMonths, subMonths, startOfMonth, isWithinInterval, subMinutes } from 'date-fns'
+import useStore, { Entry, Period, Subject as tSubject, ViewMode, periodsFor } from '../store'
 import Subject from '../components/Subject.vue';
 import { useThemeVars } from 'naive-ui';
 import { CloseFilled } from '@vicons/material'
@@ -24,6 +24,12 @@ function subs(date: Date) {
       ...store.transferredEntries.filter(e => e.date === format(date, 'yyyy-MM-dd'))
     ] ?? []
 }
+
+const periods = computed(() => {
+    const entries = days.value.flatMap(subs)
+    const weekendOnly = entries.length > 0 && entries.every(e => e.date !== undefined && isWeekend(parseISO(e.date)))
+    return periodsFor(entries, weekendOnly ? store.weekendPeriods : store.periods)
+})
 
 function findSub(date: Date, per: Period) {
     var ret = subs(date).filter(e => e.timeStart === per.start && e.timeEnd === per.end)
@@ -101,9 +107,9 @@ function search() {
           </tr>
       </thead>
       <tbody>
-          <tr v-for="(per, i) of store.periods" :key="i">
+          <tr v-for="per of periods" :key="per.start + per.end">
               <td :style="{'background-color': isPeriodNow(per) ? themeVars.primaryColor + '80 !important' : (isNextPeriod(per) ? themeVars.warningColor + '80 !important' : undefined)}" class="text-center">
-                  <span class="text-xl font-bold">{{i+1}}</span><br/>
+                  <span class="text-xl font-bold">{{per.num}}</span><br/>
                   <span class="text-sm">{{per.start}}<br/>{{per.end}}</span>
               </td>
               <td v-for="(d, i) of days" :style="{'background-color': isPeriodNow(per) ? themeVars.primaryColor + '80 !important' : (isNextPeriod(per) ? themeVars.warningColor + '80 !important' : undefined)}">

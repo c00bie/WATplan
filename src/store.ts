@@ -84,6 +84,7 @@ export interface State {
     loading: boolean;
     semesters: Semester[];
     periods: Period[];
+    weekendPeriods: Period[];
     now: Date;
     mode: ViewMode;
     month: Date;
@@ -132,6 +133,20 @@ const REVALIDATE_TTL = 5 * 60 * 1000;
 const lastCheck = new Map<string, number>();
 var pending: { key: string, promise: Promise<void> } | null = null;
 const teacherPending = new Map<string, Promise<SemesterData | null>>();
+
+export function periodsFor(entries: Entry[], defaults: Period[]): (Period & { num: number })[] {
+    const slots: Period[] = [];
+    for (const e of entries) {
+        if (e.timeStart && e.timeEnd && !slots.some((p) => p.start === e.timeStart && p.end === e.timeEnd))
+            slots.push({ start: e.timeStart, end: e.timeEnd });
+    }
+    const all = [...slots, ...defaults.filter((d) => !slots.some((p) => p.start < d.end && d.start < p.end))]
+        .sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
+    const res: (Period & { num: number })[] = [];
+    for (const p of all)
+        res.push({ ...p, num: 1 + Math.max(0, ...res.filter((r) => r.end <= p.start).map((r) => r.num)) });
+    return res;
+}
 
 function parseDay(day: string, endOfDay = false) {
     return new Date(`${day}T${endOfDay ? '23:59:59' : '00:00:00'}`);
@@ -321,6 +336,15 @@ export default defineStore('store', {
             { start: '16:00', end: '17:35' },
             { start: '17:50', end: '19:25' },
             { start: '19:40', end: '21:15' },
+        ],
+        weekendPeriods: [
+            { start: '08:00', end: '09:35' },
+            { start: '09:50', end: '11:25' },
+            { start: '11:40', end: '13:15' },
+            { start: '13:30', end: '15:05' },
+            { start: '15:20', end: '16:55' },
+            { start: '17:10', end: '18:45' },
+            { start: '19:00', end: '20:35' },
         ],
         now: new Date(),
         mode: ViewMode.Day,

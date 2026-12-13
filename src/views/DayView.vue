@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { format, isSameDay, isWithinInterval, subMinutes, addDays, subDays, startOfMonth } from 'date-fns';
-import useStore, { Entry, Period, Subject as tSubject, ViewMode } from '../store'
+import { format, isSameDay, isWeekend, isWithinInterval, subMinutes, addDays, subDays, startOfMonth } from 'date-fns';
+import useStore, { Entry, Period, Subject as tSubject, ViewMode, periodsFor } from '../store'
 import Subject from '../components/Subject.vue';
 import { useThemeVars } from 'naive-ui';
 import DetailsModal from '../modals/DetailsModal.vue'
@@ -15,6 +15,7 @@ const props = defineProps<{
 const store = useStore()
 const today = computed(() => format(props.date ?? store.date, 'yyyy-MM-dd'))
 const subs = computed(() => [...store.viewEntries.filter(e => e.date === today.value), ...store.transferredEntries.filter(e => e.date === today.value)])
+const periods = computed(() => periodsFor(subs.value, isWeekend(props.date ?? store.date) ? store.weekendPeriods : store.periods))
 const themeVars = useThemeVars()
 const details = reactive({
     entry: undefined as Entry | undefined,
@@ -99,9 +100,9 @@ function search() {
             </tr>
         </thead>
         <tbody>
-            <tr v-for="(per, i) of store.periods" :key="i">
+            <tr v-for="per of periods" :key="per.start + per.end">
                 <td v-if="hideHours !== true" :style="{'background-color': isPeriodNow(per) ? themeVars.primaryColor + '80 !important' : (isNextPeriod(per) ? themeVars.warningColor + '80 !important' : undefined)}" class="text-center">
-                    <span class="text-xl font-bold">{{i+1}}</span><br/>
+                    <span class="text-xl font-bold">{{per.num}}</span><br/>
                     <span class="text-sm">{{per.start}}<br/>{{per.end}}</span>
                 </td>
                 <td :style="{'background-color': isPeriodNow(per) ? themeVars.primaryColor + '80 !important' : (isNextPeriod(per) ? themeVars.warningColor + '80 !important' : undefined)}">
